@@ -18,6 +18,7 @@ https://github.com/itssahilprajapati73-a11y/AI-Resume-Analyzer
 - Experience Detection
 - Skills Extraction
 - Job Description Matching
+
 - Resume Quality Score
 - Missing Skills Identification
 - PDF Analysis Report Download
@@ -100,4 +101,14 @@ The purpose of this project is to simplify resume analysis and help users unders
 ## Developer
 
 **Hariom Sahil Prajapati**
+## Application Screenshots
+
+### Dashboard
+![Dashboard](screenshots/dashboard.png)
+
+### Resume Analysis
+![Analysis Results](screenshots/analysis.png)
+
+### PDF Report
+![PDF Report](screenshots/report.png)
 
