@@ -237,9 +237,11 @@ if page == "🏠 Dashboard":
     st.subheader("📤 Upload Your Resume")
 
     uploaded_file = st.file_uploader(
-        "Upload Resume PDF",
-        type=["pdf"]
-    )
+    "Upload Resume PDF",
+    type=["pdf"],
+    max_upload_size=5,
+    help="Upload a PDF resume up to 5 MB."
+)
 
     st.subheader("💼 Job Description")
 
@@ -259,8 +261,14 @@ if page == "🏠 Dashboard":
         if uploaded_file is None:
             st.warning("Please upload your resume PDF.")
 
+        elif uploaded_file.size == 0:
+             st.error("Uploaded PDF is empty.")
+
+        elif not uploaded_file.getvalue().startswith(b"%PDF-"):
+              st.error("Invalid PDF file. Please upload a valid PDF.")
+
         elif not job_description.strip():
-            st.warning("Please enter a Job Description.")
+              st.warning("Please enter a Job Description.")
 
         else:
 
