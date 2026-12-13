@@ -1,6 +1,7 @@
 
 import re
 from io import BytesIO
+from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
@@ -11,8 +12,23 @@ from reportlab.platypus import (
     Paragraph,
     Spacer,
     Table,
-    TableStyle
+    TableStyle,
+    HRFlowable
 )
+
+
+# =====================================
+# HELPER: SAFE PDF TEXT
+# =====================================
+
+def safe_text(text):
+    return escape(str(text))
+
+
+def add_bullet(story, text, style):
+    story.append(
+        Paragraph(f"&#8226; {safe_text(text)}", style)
+    )
 
 
 # =====================================
@@ -36,7 +52,10 @@ def clean_text(text):
 
 def extract_contact_details(text):
 
-    email_pattern = r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"
+    email_pattern = (
+        r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"
+    )
+
     phone_pattern = r"(?:\+91[\s-]?)?[6-9]\d{9}"
 
     email_match = re.search(email_pattern, text)
@@ -51,7 +70,6 @@ def extract_contact_details(text):
 # =====================================
 # 3. EXTRACT EDUCATION
 # =====================================
-
 
 def extract_education(text):
 
@@ -105,12 +123,7 @@ def extract_experience(text):
 
     for keyword in experience_keywords:
 
-        if re.search(
-            re.escape(keyword),
-            text,
-            re.IGNORECASE
-        ):
-
+        if re.search(re.escape(keyword), text, re.IGNORECASE):
             found_experience.append(keyword.title())
 
     return found_experience if found_experience else [
@@ -119,7 +132,7 @@ def extract_experience(text):
 
 
 # =====================================
-# 5. GENERATE PDF REPORT
+# 5. GENERATE PROFESSIONAL PDF REPORT
 # =====================================
 
 def generate_report(
@@ -130,7 +143,11 @@ def generate_report(
     missing,
     match_score,
     quality_score,
-    feedback
+    feedback,
+    categorized_skills=None,
+    keyword_score=0,
+    matched_keywords=None,
+    missing_keywords=None
 ):
 
     buffer = BytesIO()
@@ -149,44 +166,76 @@ def generate_report(
     title_style = ParagraphStyle(
         "ReportTitle",
         parent=styles["Title"],
-        fontSize=20,
-        textColor=colors.darkblue,
+        fontSize=21,
+        textColor=colors.HexColor("#123C69"),
         alignment=1,
-        spaceAfter=20
+        spaceAfter=8
+    )
+
+    subtitle_style = ParagraphStyle(
+        "Subtitle",
+        parent=styles["Normal"],
+        fontSize=10,
+        textColor=colors.HexColor("#64748B"),
+        alignment=1,
+        spaceAfter=18
     )
 
     heading_style = ParagraphStyle(
         "SectionHeading",
         parent=styles["Heading2"],
         fontSize=13,
-        textColor=colors.darkblue,
-        spaceBefore=12,
+        textColor=colors.HexColor("#123C69"),
+        spaceBefore=15,
         spaceAfter=8
     )
 
-    normal_style = styles["Normal"]
+    normal_style = ParagraphStyle(
+        "ReportNormal",
+        parent=styles["Normal"],
+        fontSize=9,
+        leading=14,
+        spaceAfter=4
+    )
+
+    small_style = ParagraphStyle(
+        "ReportSmall",
+        parent=styles["Normal"],
+        fontSize=8,
+        leading=12,
+        textColor=colors.HexColor("#475569")
+    )
 
     story = []
 
-    # REPORT TITLE
+    # TITLE
     story.append(
-        Paragraph("RESUME ANALYZER REPORT", title_style)
+        Paragraph("AI RESUME ANALYZER", title_style)
     )
 
     story.append(
-        Paragraph("Resume Analysis Summary", heading_style)
+        Paragraph(
+            "Professional Resume Analysis Report",
+            subtitle_style
+        )
     )
 
-    story.append(Spacer(1, 12))
-
-    # CONTACT DETAILS
     story.append(
-        Paragraph("Candidate Contact Details", heading_style)
+        HRFlowable(
+            width="100%",
+            thickness=1,
+            color=colors.HexColor("#2563EB")
+        )
+    )
+
+    # CANDIDATE DETAILS
+    story.append(
+        Paragraph("1. Candidate Contact Details", heading_style)
     )
 
     contact_data = [
-        ["Email", str(contact[0])],
-        ["Phone", str(contact[1])]
+        ["Email", safe_text(contact[0])],
+        ["Phone", safe_text(contact[1])]
     ]
 
     contact_table = Table(
@@ -195,112 +244,201 @@ def generate_report(
     )
 
     contact_table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (0, -1), colors.lightgrey),
-        ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
-        ("PADDING", (0, 0), (-1, -1), 8)
+        ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#DBEAFE")),
+        ("TEXTCOLOR", (0, 0), (-1, -1), colors.HexColor("#1E293B")),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+        ("PADDING", (0, 0), (-1, -1), 8),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE")
     ]))
 
     story.append(contact_table)
 
     # EDUCATION
     story.append(
-        Paragraph("Education Details", heading_style)
+        Paragraph("2. Education Details", heading_style)
     )
 
     for item in education:
-        story.append(
-            Paragraph(f"- {item}", normal_style)
-        )
+        add_bullet(story, item, normal_style)
 
     # EXPERIENCE
     story.append(
-        Paragraph("Experience Details", heading_style)
+        Paragraph("3. Experience Details", heading_style)
     )
 
     for item in experience:
-        story.append(
-            Paragraph(f"- {item}", normal_style)
-        )
+        add_bullet(story, item, normal_style)
 
-    # SKILLS
+    # CATEGORIZED SKILLS
     story.append(
-        Paragraph("Skills Found", heading_style)
+        Paragraph("4. Categorized Technical Skills", heading_style)
     )
 
-    if skills:
+    if categorized_skills:
 
-        for skill in skills:
+        for category, category_skills in categorized_skills.items():
+
             story.append(
-                Paragraph(f"- {skill}", normal_style)
+                Paragraph(
+                    f"<b>{safe_text(category)}</b>",
+                    normal_style
+                )
+            )
+
+            story.append(
+                Paragraph(
+                    safe_text(", ".join(category_skills)),
+                    normal_style
+                )
             )
 
     else:
+
         story.append(
-            Paragraph("No Skills Found", normal_style)
+            Paragraph("No categorized skills available.", normal_style)
+        )
+
+    # ALL SKILLS
+    story.append(
+        Paragraph("5. All Skills Found", heading_style)
+    )
+
+    if skills:
+        add_bullet(story, ", ".join(skills), normal_style)
+    else:
+        story.append(
+            Paragraph("No skills found.", normal_style)
         )
 
     # MISSING SKILLS
     story.append(
-        Paragraph("Missing Skills", heading_style)
+        Paragraph("6. Missing Job Skills", heading_style)
     )
 
     if missing:
-
-        for skill in missing:
-            story.append(
-                Paragraph(f"- {skill}", normal_style)
-            )
-
+        add_bullet(story, ", ".join(missing), normal_style)
     else:
         story.append(
-            Paragraph("No Missing Skills", normal_style)
+            Paragraph("No missing skills found.", normal_style)
         )
 
-    # SCORES
+    # KEYWORD ANALYSIS
     story.append(
-        Paragraph("Analysis Scores", heading_style)
+        Paragraph("7. Job Description Keyword Analysis", heading_style)
+    )
+
+    story.append(
+        Paragraph(
+            f"<b>Keyword Coverage:</b> {safe_text(keyword_score)}%",
+            normal_style
+        )
+    )
+
+    story.append(
+        Paragraph("<b>Matched Keywords</b>", normal_style)
+    )
+
+    if matched_keywords:
+        add_bullet(
+            story,
+            ", ".join(matched_keywords),
+            normal_style
+        )
+    else:
+        story.append(
+            Paragraph("No matched keywords found.", normal_style)
+        )
+
+    story.append(
+        Paragraph("<b>Missing Keywords</b>", normal_style)
+    )
+
+    if missing_keywords:
+        add_bullet(
+            story,
+            ", ".join(missing_keywords),
+            normal_style
+        )
+    else:
+        story.append(
+            Paragraph("No missing keywords found.", normal_style)
+        )
+
+    # ANALYSIS SCORES
+    story.append(
+        Paragraph("8. Analysis Scores", heading_style)
     )
 
     score_data = [
-        ["Resume Match Score", f"{match_score}%"],
-        ["Resume Quality Score", f"{quality_score}/100"]
+        ["Analysis Metric", "Score"],
+        ["Job Skill Match", f"{match_score}%"],
+        ["Resume Quality", f"{quality_score}/100"],
+        ["Keyword Coverage", f"{keyword_score}%"]
     ]
 
     score_table = Table(
         score_data,
-        colWidths=[3 * inch, 2 * inch]
+        colWidths=[3.5 * inch, 2.5 * inch]
     )
 
     score_table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), colors.whitesmoke),
-        ("GRID", (0, 0), (-1, -1), 0.5, colors.grey),
-        ("PADDING", (0, 0), (-1, -1), 8)
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#123C69")),
+        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("BACKGROUND", (0, 1), (-1, -1), colors.HexColor("#EFF6FF")),
+        ("TEXTCOLOR", (0, 1), (-1, -1), colors.HexColor("#1E293B")),
+        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
+        ("PADDING", (0, 0), (-1, -1), 9),
+        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold")
     ]))
 
     story.append(score_table)
 
     # FEEDBACK
     story.append(
-        Paragraph("Improvement Suggestions", heading_style)
+        Paragraph("9. Improvement Suggestions", heading_style)
     )
 
     if feedback:
 
         for item in feedback:
-            story.append(
-                Paragraph(f"- {item}", normal_style)
-            )
+            add_bullet(story, item, normal_style)
 
     else:
+
         story.append(
-            Paragraph("No suggestions available.", normal_style)
+            Paragraph(
+                "No additional suggestions available.",
+                normal_style
+            )
         )
 
+    # DISCLAIMER
     story.append(Spacer(1, 20))
 
     story.append(
+        HRFlowable(
+            width="100%",
+            thickness=0.5,
+            color=colors.lightgrey
+        )
+    )
+
+    story.append(Spacer(1, 8))
+
+    story.append(
         Paragraph(
-            "Generated by Resume Analyzer",
+            "Note: Scores are based on rule-based checks and "
+            "keyword matching. They are not official ATS scores "
+            "or a guarantee of job selection.",
+            small_style
+        )
+    )
+
+    story.append(Spacer(1, 10))
+
+    story.append(
+        Paragraph(
+            "Generated by AI Resume Analyzer",
             styles["Italic"]
         )
     )

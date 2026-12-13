@@ -3,7 +3,12 @@ import re
 import streamlit as st
 
 from resume_parser import extract_text_from_pdf
-from analyzer import calculate_match
+
+from analyzer import (
+    calculate_match,
+    extract_categorized_skills,
+    analyze_job_keywords
+)
 
 from utils import (
     clean_text,
@@ -32,7 +37,6 @@ st.set_page_config(
 
 st.markdown("""
 <style>
-
 .stApp {
     background-color: #0B1120;
     color: #F1F5F9;
@@ -100,14 +104,6 @@ p, label, span {
     margin-top: 8px;
 }
 
-.section-card {
-    background: #142137;
-    border: 1px solid #293B56;
-    padding: 20px;
-    border-radius: 14px;
-    margin-bottom: 15px;
-}
-
 .stButton > button {
     background: linear-gradient(90deg, #2563EB, #0EA5E9);
     color: white;
@@ -121,7 +117,6 @@ p, label, span {
 .stButton > button:hover {
     background: #1D4ED8;
     color: white;
-    border: none;
 }
 
 .stDownloadButton > button {
@@ -154,7 +149,6 @@ p, label, span {
 hr {
     border-color: #293B56;
 }
-
 </style>
 """, unsafe_allow_html=True)
 
@@ -177,8 +171,6 @@ def calculate_resume_quality(text):
         "Summary or Objective": r"\b(summary|objective|profile)\b"
     }
 
-    total = len(patterns)
-
     for label, pattern in patterns.items():
 
         if re.search(pattern, text, re.IGNORECASE):
@@ -188,7 +180,7 @@ def calculate_resume_quality(text):
                 f"Add or improve your {label} section."
             )
 
-    quality_score = round((score / total) * 100)
+    quality_score = round((score / len(patterns)) * 100)
 
     return quality_score, feedback
 
@@ -200,7 +192,6 @@ def calculate_resume_quality(text):
 with st.sidebar:
 
     st.markdown("# 📄 Resume AI")
-
     st.caption("SMART RESUME ANALYSIS")
 
     st.divider()
@@ -217,10 +208,10 @@ with st.sidebar:
     st.divider()
 
     st.markdown("### Project Information")
-
     st.write("🐍 Python")
     st.write("⚡ Streamlit")
     st.write("📄 PDF Analysis")
+    st.write("🔍 Keyword Analysis")
 
     st.divider()
 
@@ -237,8 +228,8 @@ if page == "🏠 Dashboard":
     <div class="hero">
         <h1>AI Resume Analyzer 🚀</h1>
         <p>
-        Analyze your resume, identify skills, compare job descriptions
-        and improve your resume quality.
+        Analyze your resume, identify skills, compare job descriptions,
+        check keyword coverage and improve resume quality.
         </p>
     </div>
     """, unsafe_allow_html=True)
@@ -266,56 +257,80 @@ if page == "🏠 Dashboard":
     if analyze_button:
 
         if uploaded_file is None:
-
             st.warning("Please upload your resume PDF.")
 
         elif not job_description.strip():
-
             st.warning("Please enter a Job Description.")
 
         else:
 
             with st.spinner("Analyzing your resume..."):
 
-                resume_text = extract_text_from_pdf(uploaded_file)
+                try:
 
-                if not isinstance(resume_text, str) or not resume_text.strip():
+                    resume_text = extract_text_from_pdf(uploaded_file)
 
-                    st.error("Unable to extract text from this PDF.")
+                    if not isinstance(resume_text, str) or not resume_text.strip():
 
-                else:
+                        st.error(
+                            "Unable to extract text from this PDF. "
+                            "Please upload a text-based PDF."
+                        )
 
-                    resume_text = clean_text(resume_text)
+                    else:
 
-                    contact = extract_contact_details(resume_text)
+                        resume_text = clean_text(resume_text)
 
-                    education = extract_education(resume_text)
+                        contact = extract_contact_details(resume_text)
+                        education = extract_education(resume_text)
+                        experience = extract_experience(resume_text)
 
-                    experience = extract_experience(resume_text)
+                        # Skill matching
+                        resume_skills, missing, score = calculate_match(
+                            resume_text,
+                            job_description
+                        )
 
-                    resume_skills, missing, score = calculate_match(
-                        resume_text,
-                        job_description
-                    )
+                        # Categorized skills
+                        categorized_skills = extract_categorized_skills(
+                            resume_text
+                        )
 
-                    quality_score, feedback = calculate_resume_quality(
-                        resume_text
-                    )
+                        # Job keyword analysis
+                        matched_keywords, missing_keywords, keyword_score = (
+                            analyze_job_keywords(
+                                resume_text,
+                                job_description
+                            )
+                        )
 
-                    # Store results in session state
+                        # Resume quality
+                        quality_score, feedback = calculate_resume_quality(
+                            resume_text
+                        )
 
-                    st.session_state["analysis"] = {
-                        "contact": contact,
-                        "education": education,
-                        "experience": experience,
-                        "skills": resume_skills,
-                        "missing": missing,
-                        "score": score,
-                        "quality_score": quality_score,
-                        "feedback": feedback
-                    }
+                        # Save results
+                        st.session_state["analysis"] = {
+                            "contact": contact,
+                            "education": education,
+                            "experience": experience,
+                            "skills": resume_skills,
+                            "categorized_skills": categorized_skills,
+                            "missing": missing,
+                            "score": score,
+                            "matched_keywords": matched_keywords,
+                            "missing_keywords": missing_keywords,
+                            "keyword_score": keyword_score,
+                            "quality_score": quality_score,
+                            "feedback": feedback
+                        }
 
-                    st.session_state["analysis_done"] = True
+                        st.session_state["analysis_done"] = True
+
+                except Exception as error:
+
+                    st.error(f"Analysis Error: {error}")
+
 
     # ======================================
     # DISPLAY ANALYSIS RESULTS
@@ -326,16 +341,15 @@ if page == "🏠 Dashboard":
         result = st.session_state["analysis"]
 
         st.divider()
-
         st.header("📊 Resume Performance")
 
-        col1, col2 = st.columns(2)
+        col1, col2, col3 = st.columns(3)
 
         with col1:
 
             st.markdown(f"""
             <div class="metric-card">
-                <div class="metric-label">Job Match Score</div>
+                <div class="metric-label">Job Skill Match</div>
                 <div class="metric-value">{result['score']}%</div>
             </div>
             """, unsafe_allow_html=True)
@@ -348,12 +362,30 @@ if page == "🏠 Dashboard":
 
             st.markdown(f"""
             <div class="metric-card">
-                <div class="metric-label">Resume Quality Score</div>
+                <div class="metric-label">Resume Quality</div>
                 <div class="metric-value">{result['quality_score']}/100</div>
             </div>
             """, unsafe_allow_html=True)
 
             st.progress(result["quality_score"] / 100)
+
+        with col3:
+
+            st.markdown(f"""
+            <div class="metric-card">
+                <div class="metric-label">Keyword Coverage</div>
+                <div class="metric-value">{result['keyword_score']}%</div>
+            </div>
+            """, unsafe_allow_html=True)
+
+            st.progress(
+                max(0, min(100, int(result["keyword_score"]))) / 100
+            )
+
+        st.caption(
+            "Scores are based on rule-based checks and keyword matching; "
+            "they are not official ATS scores."
+        )
 
         st.divider()
 
@@ -364,14 +396,10 @@ if page == "🏠 Dashboard":
         col1, col2 = st.columns(2)
 
         with col1:
-            st.markdown(
-                f"**Email:** {result['contact'][0]}"
-            )
+            st.write("**Email:**", result["contact"][0])
 
         with col2:
-            st.markdown(
-                f"**Phone:** {result['contact'][1]}"
-            )
+            st.write("**Phone:**", result["contact"][1])
 
         st.divider()
 
@@ -379,8 +407,11 @@ if page == "🏠 Dashboard":
 
         st.header("🎓 Education Details")
 
-        for item in result["education"]:
-            st.write("✅", item)
+        if result["education"]:
+            for item in result["education"]:
+                st.write("✅", item)
+        else:
+            st.info("No education details found.")
 
         st.divider()
 
@@ -388,36 +419,80 @@ if page == "🏠 Dashboard":
 
         st.header("💼 Experience Details")
 
-        for item in result["experience"]:
-            st.write("✅", item)
+        if result["experience"]:
+            for item in result["experience"]:
+                st.write("✅", item)
+        else:
+            st.info("No experience details found.")
 
         st.divider()
 
-        # SKILLS
+        # CATEGORIZED SKILLS
 
-        st.header("✅ Skills Found")
+        st.header("🧠 Categorized Technical Skills")
 
-        if result["skills"]:
+        if result["categorized_skills"]:
 
-            st.write(", ".join(result["skills"]))
+            for category, skills in result["categorized_skills"].items():
+
+                with st.expander(
+                    f"{category} ({len(skills)} skills)",
+                    expanded=True
+                ):
+
+                    st.write(", ".join(skills))
 
         else:
 
+            st.info("No categorized technical skills found.")
+
+        st.divider()
+
+        # ALL SKILLS
+
+        st.header("✅ All Skills Found")
+
+        if result["skills"]:
+            st.write(", ".join(result["skills"]))
+        else:
             st.info("No matching skills found.")
 
         st.divider()
 
         # MISSING SKILLS
 
-        st.header("⚠️ Missing Skills")
+        st.header("⚠️ Missing Job Skills")
 
         if result["missing"]:
-
             st.write(", ".join(result["missing"]))
-
         else:
-
             st.success("No missing skills found.")
+
+        st.divider()
+
+        # KEYWORD ANALYSIS
+
+        st.header("🔍 Job Description Keyword Analysis")
+
+        keyword_col1, keyword_col2 = st.columns(2)
+
+        with keyword_col1:
+
+            st.subheader("✅ Matched Keywords")
+
+            if result["matched_keywords"]:
+                st.write(", ".join(result["matched_keywords"]))
+            else:
+                st.info("No matching keywords found.")
+
+        with keyword_col2:
+
+            st.subheader("⚠️ Missing Keywords")
+
+            if result["missing_keywords"]:
+                st.write(", ".join(result["missing_keywords"]))
+            else:
+                st.success("No missing keywords found.")
 
         st.divider()
 
@@ -450,7 +525,11 @@ if page == "🏠 Dashboard":
                 result["missing"],
                 result["score"],
                 result["quality_score"],
-                result["feedback"]
+                result["feedback"],
+                categorized_skills=result["categorized_skills"],
+                keyword_score=result["keyword_score"],
+                matched_keywords=result["matched_keywords"],
+                missing_keywords=result["missing_keywords"]
             )
 
             st.download_button(
@@ -483,14 +562,19 @@ elif page == "📊 How It Works":
     ### Step 3: Resume Parsing
     The application extracts text and candidate details.
 
-    ### Step 4: Skills Analysis
-    Skills are identified and compared with the job description.
+    ### Step 4: Categorized Skills Analysis
+    Technical skills are identified and grouped into categories.
 
-    ### Step 5: Score Calculation
-    The application calculates a job match score and a
-    rule-based resume quality score.
+    ### Step 5: Job Matching
+    Resume skills are compared with the skills in the job description.
 
-    ### Step 6: PDF Report
+    ### Step 6: Keyword Analysis
+    Matched and missing job description keywords are identified.
+
+    ### Step 7: Quality Analysis
+    A rule-based resume quality score and improvement suggestions are generated.
+
+    ### Step 8: PDF Report
     Download the generated analysis report.
     """)
 
@@ -508,8 +592,9 @@ elif page == "ℹ️ About Project":
     designed to analyze resumes and compare candidate skills
     with job descriptions.
 
-    The project uses PDF text extraction, keyword matching
-    and rule-based analysis to provide useful resume insights.
+    It uses PDF text extraction, categorized skill detection,
+    keyword matching and rule-based analysis to provide
+    useful resume insights.
     """)
 
     st.subheader("Technologies Used")
@@ -522,7 +607,7 @@ elif page == "ℹ️ About Project":
 
     st.divider()
 
-    st.caption("Developed as a Final Year Project.")
+    st.caption("Developed by Hariom Sahil Prajapati")
 
 
 # ==========================================
